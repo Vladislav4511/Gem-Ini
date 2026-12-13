@@ -352,6 +352,9 @@
   let activeCommentVidId = null;
   let managedVidId = null;
   let currentViewedProfile = null;
+  let lastRenderedVideoId = null;
+  let isAppendingFeed = false;
+  let feedObserver = null;
   const mediaUrlCache = {};
 
   function loadState() {
@@ -442,11 +445,15 @@
     });
   }
 
-  function shuffleArray(arr) {
+  function shuffleArray(arr, avoidFirstId = null) {
     const copy = [...arr];
     for (let i = copy.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    if (avoidFirstId && copy.length > 1 && copy[0].id === avoidFirstId) {
+      const swapIdx = 1 + Math.floor(Math.random() * (copy.length - 1));
+      [copy[0], copy[swapIdx]] = [copy[swapIdx], copy[0]];
     }
     return copy;
   }
@@ -536,7 +543,7 @@
     }
   }
 
-  /* --- СВАЙП ПО ОДНОМУ ВИДЕО --- */
+  /* --- СВАЙП ПО ОДНОМУ ВИДЕО + БЕСКОНЕЧНАЯ ПОДГРУЗКА --- */
   const feedContainer = document.getElementById('feed-container');
 
   let snapTimer = null;
@@ -551,7 +558,34 @@
         feedContainer.scrollTo({ top: targetTop, behavior: 'smooth' });
       }
     }, 90);
+
+    maybeAppendMoreFeed();
   }, { passive: true });
+
+  async function maybeAppendMoreFeed() {
+    if (isAppendingFeed || !state.videos.length) return;
+    const cardHeight = feedContainer.clientHeight;
+    if (!cardHeight) return;
+    const cards = feedContainer.querySelectorAll('.video-card');
+    if (!cards.length) return;
+
+    const currentIndex = Math.round(feedContainer.scrollTop / cardHeight);
+    if (currentIndex >= cards.length - 2) {
+      isAppendingFeed = true;
+      try {
+        const batch = shuffleArray(state.videos, lastRenderedVideoId);
+        const htmlParts = [];
+        for (const v of batch) {
+          htmlParts.push(await buildCardHTML(v, false));
+          lastRenderedVideoId = v.id;
+        }
+        feedContainer.insertAdjacentHTML('beforeend', htmlParts.join(''));
+        setupAutoplay();
+      } finally {
+        isAppendingFeed = false;
+      }
+    }
+  }
 
   /* --- ЛЕНТА --- */
   async function buildCardHTML(v, isSingleMode = false) {
@@ -603,6 +637,7 @@
   }
 
   async function loadFeed() {
+    lastRenderedVideoId = null;
     if (!state.videos.length) {
       feedContainer.innerHTML = `<div class="empty-feed">Лента пока пуста.<br>Загрузи первое видео во вкладке «Аккаунт»!</div>`;
       return;
@@ -611,8 +646,10 @@
     const htmlParts = [];
     for (const v of shuffled) {
       htmlParts.push(await buildCardHTML(v, false));
+      lastRenderedVideoId = v.id;
     }
     feedContainer.innerHTML = htmlParts.join('');
+    feedContainer.scrollTop = 0;
     setupAutoplay();
   }
 
@@ -628,8 +665,9 @@
   }
 
   function setupAutoplay() {
+    if (feedObserver) feedObserver.disconnect();
     const videos = document.querySelectorAll('#feed-container video');
-    const observer = new IntersectionObserver((entries) => {
+    feedObserver = new IntersectionObserver((entries) => {
       entries.forEach(entry => {
         const card = entry.target.closest('.video-card');
         if (entry.isIntersecting) {
@@ -641,7 +679,7 @@
         }
       });
     }, { threshold: 0.75 });
-    videos.forEach(v => observer.observe(v));
+    videos.forEach(v => feedObserver.observe(v));
   }
 
   /* --- ЛАЙК И ПОДПИСКА БЕЗ СБРОСА ВИДЕО --- */
