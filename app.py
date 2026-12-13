@@ -12,40 +12,73 @@ socketio = SocketIO(app, cors_allowed_origins="*", async_mode="gevent")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_FOLDER = os.environ.get("UPLOAD_FOLDER", os.path.join(BASE_DIR, "uploads"))
-DB_PATH = os.environ.get("DB_PATH", os.path.join(BASE_DIR, "gem_ini.db"))
+SQLITE_PATH = os.environ.get("DB_PATH", os.path.join(BASE_DIR, "gem_ini.db"))
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
+USE_POSTGRES = bool(DATABASE_URL)
 
-def get_db():
-    conn = sqlite3.connect(DB_PATH)
+if USE_POSTGRES:
+    import psycopg2
+    from psycopg2.extras import RealDictCursor
+
+
+def get_conn():
+    if USE_POSTGRES:
+        return psycopg2.connect(DATABASE_URL)
+    conn = sqlite3.connect(SQLITE_PATH)
     conn.row_factory = sqlite3.Row
     return conn
 
 
 def init_db():
-    conn = get_db()
+    conn = get_conn()
     cur = conn.cursor()
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS users (
-            username TEXT PRIMARY KEY,
-            password TEXT NOT NULL,
-            avatar TEXT DEFAULT '',
-            followers TEXT DEFAULT '[]',
-            following TEXT DEFAULT '[]'
-        )
-    """)
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS videos (
-            id TEXT PRIMARY KEY,
-            author TEXT NOT NULL,
-            title TEXT NOT NULL,
-            url TEXT NOT NULL,
-            likes TEXT DEFAULT '[]',
-            comments TEXT DEFAULT '[]',
-            created_at INTEGER DEFAULT 0
-        )
-    """)
+    if USE_POSTGRES:
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                username TEXT PRIMARY KEY,
+                password TEXT NOT NULL,
+                avatar TEXT DEFAULT '',
+                followers TEXT DEFAULT '[]',
+                following TEXT DEFAULT '[]'
+            )
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS videos (
+                id TEXT PRIMARY KEY,
+                author TEXT NOT NULL,
+                title TEXT NOT NULL,
+                url TEXT NOT NULL,
+                likes TEXT DEFAULT '[]',
+                comments TEXT DEFAULT '[]',
+                created_at INTEGER DEFAULT 0
+            )
+        """)
+    else:
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                username TEXT PRIMARY KEY,
+                password TEXT NOT NULL,
+                avatar TEXT DEFAULT '',
+                followers TEXT DEFAULT '[]',
+                following TEXT DEFAULT '[]'
+            )
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS videos (
+                id TEXT PRIMARY KEY,
+                author TEXT NOT NULL,
+                title TEXT NOT NULL,
+                url TEXT NOT NULL,
+                likes TEXT DEFAULT '[]',
+                comments TEXT DEFAULT '[]',
+                created_at INTEGER DEFAULT 0
+            )
+        """)
     conn.commit()
+    cur.close()
     conn.close()
 
 
@@ -53,18 +86,25 @@ init_db()
 
 
 def load_state():
-    conn = get_db()
-    cur = conn.cursor()
+    conn = get_conn()
+    if USE_POSTGRES:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+    else:
+        cur = conn.cursor()
+
     users = {}
-    for row in cur.execute("SELECT * FROM users").fetchall():
+    cur.execute("SELECT * FROM users")
+    for row in cur.fetchall():
         users[row["username"]] = {
             "password": row["password"],
             "avatar": row["avatar"] or "",
             "followers": json.loads(row["followers"] or "[]"),
             "following": json.loads(row["following"] or "[]"),
         }
+
     videos = []
-    for row in cur.execute("SELECT * FROM videos ORDER BY created_at ASC").fetchall():
+    cur.execute("SELECT * FROM videos ORDER BY created_at ASC")
+    for row in cur.fetchall():
         videos.append({
             "id": row["id"],
             "author": row["author"],
@@ -74,60 +114,108 @@ def load_state():
             "comments": json.loads(row["comments"] or "[]"),
             "created_at": row["created_at"],
         })
+
+    cur.close()
     conn.close()
     return {"users": users, "videos": videos}
 
 
 def upsert_user(username, user_obj):
-    conn = get_db()
-    conn.execute("""
-        INSERT INTO users (username, password, avatar, followers, following)
-        VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT(username) DO UPDATE SET
-            password = excluded.password,
-            avatar = excluded.avatar,
-            followers = excluded.followers,
-            following = excluded.following
-    """, (
-        username,
-        user_obj["password"],
-        user_obj.get("avatar", ""),
-        json.dumps(user_obj.get("followers", []), ensure_ascii=False),
-        json.dumps(user_obj.get("following", []), ensure_ascii=False),
-    ))
+    conn = get_conn()
+    cur = conn.cursor()
+    followers_json = json.dumps(user_obj.get("followers", []), ensure_ascii=False)
+    following_json = json.dumps(user_obj.get("following", []), ensure_ascii=False)
+    avatar_val = user_obj.get("avatar", "")
+    password_val = user_obj["password"]
+
+    if USE_POSTGRES:
+        cur.execute("""
+            INSERT INTO users (username, password, avatar, followers, following)
+            VALUES (%s, %s, %s, %s, %s)
+            ON CONFLICT(username) DO UPDATE SET
+                password = EXCLUDED.password,
+                avatar = EXCLUDED.avatar,
+                followers = EXCLUDED.followers,
+                following = EXCLUDED.following
+        """, (username, password_val, avatar_val, followers_json, following_json))
+    else:
+        cur.execute("""
+            INSERT INTO users (username, password, avatar, followers, following)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(username) DO UPDATE SET
+                password = excluded.password,
+                avatar = excluded.avatar,
+                followers = excluded.followers,
+                following = excluded.following
+        """, (username, password_val, avatar_val, followers_json, following_json))
+
     conn.commit()
+    cur.close()
     conn.close()
 
 
 def upsert_video(vid_obj):
-    conn = get_db()
-    conn.execute("""
-        INSERT INTO videos (id, author, title, url, likes, comments, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET
-            author = excluded.author,
-            title = excluded.title,
-            url = excluded.url,
-            likes = excluded.likes,
-            comments = excluded.comments,
-            created_at = excluded.created_at
-    """, (
-        vid_obj["id"],
-        vid_obj["author"],
-        vid_obj["title"],
-        vid_obj["url"],
-        json.dumps(vid_obj.get("likes", []), ensure_ascii=False),
-        json.dumps(vid_obj.get("comments", []), ensure_ascii=False),
-        vid_obj.get("created_at", 0),
-    ))
+    conn = get_conn()
+    cur = conn.cursor()
+    likes_json = json.dumps(vid_obj.get("likes", []), ensure_ascii=False)
+    comments_json = json.dumps(vid_obj.get("comments", []), ensure_ascii=False)
+    created_at_val = vid_obj.get("created_at", 0)
+
+    if USE_POSTGRES:
+        cur.execute("""
+            INSERT INTO videos (id, author, title, url, likes, comments, created_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT(id) DO UPDATE SET
+                author = EXCLUDED.author,
+                title = EXCLUDED.title,
+                url = EXCLUDED.url,
+                likes = EXCLUDED.likes,
+                comments = EXCLUDED.comments,
+                created_at = EXCLUDED.created_at
+        """, (
+            vid_obj["id"],
+            vid_obj["author"],
+            vid_obj["title"],
+            vid_obj["url"],
+            likes_json,
+            comments_json,
+            created_at_val,
+        ))
+    else:
+        cur.execute("""
+            INSERT INTO videos (id, author, title, url, likes, comments, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                author = excluded.author,
+                title = excluded.title,
+                url = excluded.url,
+                likes = excluded.likes,
+                comments = excluded.comments,
+                created_at = excluded.created_at
+        """, (
+            vid_obj["id"],
+            vid_obj["author"],
+            vid_obj["title"],
+            vid_obj["url"],
+            likes_json,
+            comments_json,
+            created_at_val,
+        ))
+
     conn.commit()
+    cur.close()
     conn.close()
 
 
 def remove_video_row(vid_id):
-    conn = get_db()
-    conn.execute("DELETE FROM videos WHERE id = ?", (vid_id,))
+    conn = get_conn()
+    cur = conn.cursor()
+    if USE_POSTGRES:
+        cur.execute("DELETE FROM videos WHERE id = %s", (vid_id,))
+    else:
+        cur.execute("DELETE FROM videos WHERE id = ?", (vid_id,))
     conn.commit()
+    cur.close()
     conn.close()
 
 
