@@ -38,14 +38,35 @@
       width: 100%; padding: 15px; background: #fe2c55; border: none; border-radius: 12px;
       color: #fff; font-size: 16px; font-weight: 700; cursor: pointer;
     }
+    .btn-primary:disabled { opacity: 0.7; cursor: not-allowed; }
     .error-msg { color: #ff4d6d; font-size: 14px; text-align: center; margin-top: 12px; min-height: 20px; }
+
+    /* ПРОГРЕСС-БАР ЗАГРУЗКИ */
+    .upload-progress-wrap {
+      display: none; margin-bottom: 14px; background: #18181c;
+      border-radius: 10px; overflow: hidden; height: 28px; position: relative;
+      border: 1px solid #2c2c35;
+    }
+    .upload-progress-bar {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, #00f2fe, #fe2c55);
+      transition: width 0.15s ease;
+    }
+    .upload-progress-text {
+      position: absolute; inset: 0; display: flex; align-items: center;
+      justify-content: center; font-size: 13px; font-weight: 800; color: #fff;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+    }
 
     .tab-content { flex: 1; height: calc(100dvh - 60px); overflow: hidden; display: none; }
     .tab-content.active { display: block; }
 
+    /* ЛЕНТА С ЖЁСТКОЙ ОСТАНОВКОЙ ПО ОДНОМУ ВИДЕО */
     #feed-container {
       width: 100%; height: 100%; overflow-y: scroll;
-      scroll-snap-type: y mandatory; scrollbar-width: none;
+      scroll-snap-type: y mandatory;
+      overscroll-behavior-y: contain;
+      scrollbar-width: none;
     }
     #feed-container::-webkit-scrollbar { display: none; }
     .empty-feed {
@@ -54,7 +75,9 @@
     }
 
     .video-card {
-      width: 100%; height: 100%; scroll-snap-align: start;
+      width: 100%; height: 100%;
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
       position: relative; background: #000; display: flex; align-items: center; justify-content: center;
     }
     #feed-container .video-card { height: calc(100dvh - 60px); }
@@ -269,6 +292,10 @@
       </div>
       <input type="file" id="video-file" accept="video/mp4" class="input-box">
       <input type="text" id="video-title" class="input-box" placeholder="Название видео...">
+      <div class="upload-progress-wrap" id="upload-progress-wrap">
+        <div class="upload-progress-bar" id="upload-progress-bar"></div>
+        <div class="upload-progress-text" id="upload-progress-text">0%</div>
+      </div>
       <button class="btn-primary" id="upload-btn" onclick="uploadVideo()">Опубликовать</button>
     </div>
   </div>
@@ -307,10 +334,19 @@
   let activeCommentVidId = null;
   let managedVidId = null;
   let currentViewedProfile = null;
-  let watchedIds = new Set();
   let isLoadingMore = false;
 
   const defaultAva = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%232c2c38' width='100' height='100'/><text x='50' y='62' font-size='40' text-anchor='middle' fill='%23fff'>👤</text></svg>";
+
+  /* Перемешивание массива в случайном порядке (Фишер-Йетс) */
+  function shuffleArray(arr) {
+    const copy = [...arr];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
 
   document.addEventListener('click', (e) => {
     if (e.target.tagName === 'INPUT') return;
@@ -318,6 +354,55 @@
       document.documentElement.requestFullscreen().catch(() => {});
     }
   });
+
+  /* --- ПОШАГОВОЕ ПЕРЕЛИСТЫВАНИЕ РОВНО НА ОДНО ВИДЕО --- */
+  const feedContainer = document.getElementById('feed-container');
+  let touchStartY = 0;
+  let isSwiping = false;
+
+  feedContainer.addEventListener('touchstart', (e) => {
+    touchStartY = e.touches[0].clientY;
+    isSwiping = true;
+  }, { passive: true });
+
+  feedContainer.addEventListener('touchend', (e) => {
+    if (!isSwiping) return;
+    isSwiping = false;
+    const touchEndY = e.changedTouches[0].clientY;
+    const diffY = touchStartY - touchEndY;
+    const cardHeight = feedContainer.clientHeight;
+    if (!cardHeight) return;
+
+    const currentIndex = Math.round(feedContainer.scrollTop / cardHeight);
+    if (diffY > 45) {
+      // Свайп вверх -> строго следующее одно видео
+      feedContainer.scrollTo({ top: (currentIndex + 1) * cardHeight, behavior: 'smooth' });
+    } else if (diffY < -45) {
+      // Свайп вниз -> строго предыдущее одно видео
+      feedContainer.scrollTo({ top: Math.max(0, currentIndex - 1) * cardHeight, behavior: 'smooth' });
+    } else {
+      // Возврат на текущее видео при слабом сдвиге
+      feedContainer.scrollTo({ top: currentIndex * cardHeight, behavior: 'smooth' });
+    }
+  }, { passive: true });
+
+  let wheelLock = false;
+  feedContainer.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    if (wheelLock) return;
+    const cardHeight = feedContainer.clientHeight;
+    if (!cardHeight) return;
+    const currentIndex = Math.round(feedContainer.scrollTop / cardHeight);
+    if (e.deltaY > 15) {
+      wheelLock = true;
+      feedContainer.scrollTo({ top: (currentIndex + 1) * cardHeight, behavior: 'smooth' });
+      setTimeout(() => { wheelLock = false; }, 420);
+    } else if (e.deltaY < -15) {
+      wheelLock = true;
+      feedContainer.scrollTo({ top: Math.max(0, currentIndex - 1) * cardHeight, behavior: 'smooth' });
+      setTimeout(() => { wheelLock = false; }, 420);
+    }
+  }, { passive: false });
 
   /* --- МГНОВЕННОЕ ОБНОВЛЕНИЕ У ВСЕХ ПОЛЬЗОВАТЕЛЕЙ --- */
   socket.on('like_updated', (payload) => {
@@ -378,13 +463,17 @@
   socket.on('video_added', (payload) => {
     const v = payload.video;
     allVideosMap[v.id] = v;
-    const container = document.getElementById('feed-container');
-    if (container && container.querySelector('.empty-feed')) {
-      container.innerHTML = '';
+    if (feedContainer && feedContainer.querySelector('.empty-feed')) {
+      feedContainer.innerHTML = '';
     }
-    if (container && !watchedIds.has(v.id)) {
-      watchedIds.add(v.id);
-      container.insertAdjacentHTML('afterbegin', createVideoCardHTML(v, false));
+    if (feedContainer) {
+      const cards = feedContainer.querySelectorAll('.video-card');
+      const randomPos = Math.floor(Math.random() * (cards.length + 1));
+      if (randomPos === 0) {
+        feedContainer.insertAdjacentHTML('afterbegin', createVideoCardHTML(v, false));
+      } else {
+        cards[randomPos - 1].insertAdjacentHTML('afterend', createVideoCardHTML(v, false));
+      }
       setupAutoplay();
     }
     if (currentUser && v.author === currentUser.username) {
@@ -483,8 +572,7 @@
 
     document.querySelectorAll('video').forEach(v => v.pause());
     if (tab === 'feed') {
-      const container = document.getElementById('feed-container');
-      if (!container.children.length) loadFeed(true);
+      if (!feedContainer.children.length) loadFeed(true);
       else setupAutoplay();
     }
     if (tab === 'account') refreshMyAccount();
@@ -539,6 +627,7 @@
     `;
   }
 
+  /* ЛЕНТА В СЛУЧАЙНОМ ПОРЯДКЕ */
   async function loadFeed(reset = false) {
     if (isLoadingMore) return;
     isLoadingMore = true;
@@ -547,33 +636,26 @@
     const serverVideos = await res.json();
     serverVideos.forEach(v => { allVideosMap[v.id] = v; });
 
-    const container = document.getElementById('feed-container');
     if (serverVideos.length === 0) {
-      container.innerHTML = `<div class="empty-feed">Лента пока пуста.<br>Загрузи первое видео во вкладке «Аккаунт»!</div>`;
+      feedContainer.innerHTML = `<div class="empty-feed">Лента пока пуста.<br>Загрузи первое видео во вкладке «Аккаунт»!</div>`;
       isLoadingMore = false;
       return;
     }
 
     if (reset) {
-      container.innerHTML = '';
-      watchedIds.clear();
+      feedContainer.innerHTML = '';
     }
 
-    let batch = serverVideos.filter(v => !watchedIds.has(v.id));
-    if (batch.length === 0) {
-      batch = [...serverVideos].sort(() => Math.random() - 0.5);
-    }
-
-    batch.forEach(v => {
-      watchedIds.add(v.id);
-      container.insertAdjacentHTML('beforeend', createVideoCardHTML(v, false));
+    const randomBatch = shuffleArray(serverVideos);
+    randomBatch.forEach(v => {
+      feedContainer.insertAdjacentHTML('beforeend', createVideoCardHTML(v, false));
     });
 
     setupAutoplay();
     isLoadingMore = false;
   }
 
-  document.getElementById('feed-container').addEventListener('scroll', function() {
+  feedContainer.addEventListener('scroll', function() {
     if (this.scrollTop + this.clientHeight >= this.scrollHeight - 200) {
       loadFeed(false);
     }
@@ -742,36 +824,79 @@
   }
 
   function openUploadModal() {
+    document.getElementById('upload-progress-wrap').style.display = 'none';
+    document.getElementById('upload-progress-bar').style.width = '0%';
+    document.getElementById('upload-progress-text').innerText = '0%';
     document.getElementById('upload-modal').classList.add('open');
   }
   function closeModal(id) {
     document.getElementById(id).classList.remove('open');
   }
 
-  async function uploadVideo() {
+  /* ЗАГРУЗКА ВИДЕО С ОТОБРАЖЕНИЕМ ПРОЦЕНТОВ */
+  function uploadVideo() {
     const fileInput = document.getElementById('video-file');
     const title = document.getElementById('video-title').value;
     if (!fileInput.files[0]) return alert('Выбери MP4 файл!');
 
     const btn = document.getElementById('upload-btn');
-    btn.innerText = 'Загрузка...';
+    const progressWrap = document.getElementById('upload-progress-wrap');
+    const progressBar = document.getElementById('upload-progress-bar');
+    const progressText = document.getElementById('upload-progress-text');
+
     btn.disabled = true;
+    btn.innerText = 'Загрузка: 0%';
+    progressWrap.style.display = 'block';
+    progressBar.style.width = '0%';
+    progressText.innerText = '0%';
 
     const fd = new FormData();
     fd.append('video', fileInput.files[0]);
     fd.append('title', title);
 
-    const res = await fetch('/api/upload_video', { method: 'POST', body: fd });
-    btn.innerText = 'Опубликовать';
-    btn.disabled = false;
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/upload_video', true);
 
-    if (!res.ok) {
-      const err = await res.json();
-      return alert(err.error);
-    }
-    fileInput.value = '';
-    document.getElementById('video-title').value = '';
-    closeModal('upload-modal');
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) {
+        const percent = Math.round((e.loaded / e.total) * 100);
+        progressBar.style.width = percent + '%';
+        progressText.innerText = percent + '%';
+        btn.innerText = `Загрузка: ${percent}%`;
+      }
+    };
+
+    xhr.onload = () => {
+      btn.disabled = false;
+      btn.innerText = 'Опубликовать';
+      if (xhr.status >= 200 && xhr.status < 300) {
+        progressBar.style.width = '100%';
+        progressText.innerText = '100%';
+        fileInput.value = '';
+        document.getElementById('video-title').value = '';
+        setTimeout(() => {
+          progressWrap.style.display = 'none';
+          closeModal('upload-modal');
+        }, 300);
+      } else {
+        progressWrap.style.display = 'none';
+        try {
+          const err = JSON.parse(xhr.responseText);
+          alert(err.error || 'Ошибка загрузки');
+        } catch {
+          alert('Ошибка загрузки');
+        }
+      }
+    };
+
+    xhr.onerror = () => {
+      btn.disabled = false;
+      btn.innerText = 'Опубликовать';
+      progressWrap.style.display = 'none';
+      alert('Ошибка сети при загрузке видео');
+    };
+
+    xhr.send(fd);
   }
 
   async function openComments(vidId) {
