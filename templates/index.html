@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Gem Ini</title>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
     body { background: #000; color: #fff; overflow: hidden; height: 100dvh; display: flex; justify-content: center; }
@@ -13,7 +14,6 @@
       position: relative; display: flex; flex-direction: column; overflow: hidden;
     }
 
-    /* ВХОД / РЕГИСТРАЦИЯ */
     #auth-screen {
       position: absolute; inset: 0; background: #0a0a0c; z-index: 100;
       display: flex; flex-direction: column; justify-content: center; padding: 30px;
@@ -41,7 +41,6 @@
     .btn-primary:disabled { opacity: 0.7; cursor: not-allowed; }
     .error-msg { color: #ff4d6d; font-size: 14px; text-align: center; margin-top: 12px; min-height: 20px; }
 
-    /* ПРОГРЕСС ЗАГРУЗКИ */
     .upload-progress-wrap {
       display: none; margin-bottom: 14px; background: #18181c;
       border-radius: 10px; overflow: hidden; height: 28px; position: relative;
@@ -58,11 +57,9 @@
       text-shadow: 0 1px 3px rgba(0,0,0,0.8);
     }
 
-    /* ВКЛАДКИ */
     .tab-content { flex: 1; height: calc(100dvh - 60px); overflow: hidden; display: none; }
     .tab-content.active { display: block; }
 
-    /* ЛЕНТА — СТРОГО ПО ОДНОМУ ВИДЕО */
     #feed-container {
       width: 100%; height: 100%;
       overflow-y: scroll;
@@ -141,7 +138,6 @@
     .action-btn.liked .action-icon { color: #fe2c55; }
     .action-count { font-size: 12px; font-weight: 700; }
 
-    /* АККАУНТ И ЧУЖОЙ ПРОФИЛЬ */
     #account-tab, #user-profile-screen { overflow-y: auto; padding: 24px 16px; background: #0f0f12; }
     #user-profile-screen { position: absolute; inset: 0; z-index: 40; display: none; }
     #user-profile-screen.open { display: block; }
@@ -182,7 +178,6 @@
     #single-video-screen { position: absolute; inset: 0; background: #000; z-index: 45; display: none; }
     #single-video-screen.open { display: block; }
 
-    /* НИЖНЯЯ ПАНЕЛЬ */
     .bottom-nav {
       height: 60px; background: #000; border-top: 1px solid #1f1f24;
       display: flex; align-items: center; justify-content: space-around; z-index: 20;
@@ -193,7 +188,6 @@
     }
     .nav-item.active { color: #fff; }
 
-    /* МОДАЛКИ */
     .modal-overlay {
       position: absolute; inset: 0; background: rgba(0,0,0,0.7); z-index: 60;
       display: none; align-items: flex-end;
@@ -239,10 +233,9 @@
 <body>
 
 <div class="app-shell">
-  <!-- ВХОД / РЕГИСТРАЦИЯ -->
   <div id="auth-screen">
     <div class="logo-title">Gem Ini</div>
-    <div class="logo-sub">Твоя вертикальная лента</div>
+    <div class="logo-sub">Общая вертикальная лента</div>
     <div class="auth-tabs">
       <button class="auth-tab active" id="tab-reg" onclick="setAuthMode('register')">Регистрация</button>
       <button class="auth-tab" id="tab-log" onclick="setAuthMode('login')">Вход</button>
@@ -253,12 +246,10 @@
     <div class="error-msg" id="auth-error"></div>
   </div>
 
-  <!-- ЛЕНТА -->
   <div id="feed-tab" class="tab-content active">
     <div id="feed-container"></div>
   </div>
 
-  <!-- АККАУНТ -->
   <div id="account-tab" class="tab-content">
     <div class="profile-header">
       <div class="avatar-wrapper" onclick="document.getElementById('ava-input').click()">
@@ -273,7 +264,6 @@
     <div class="videos-grid" id="my-videos-list"></div>
   </div>
 
-  <!-- ЧУЖОЙ ПРОФИЛЬ -->
   <div id="user-profile-screen">
     <div class="profile-header">
       <button class="back-profile-btn" onclick="closeUserProfile()">← Назад</button>
@@ -287,16 +277,13 @@
     <div class="videos-grid" id="other-videos-list"></div>
   </div>
 
-  <!-- ПРОСМОТР ОДНОГО ВИДЕО -->
   <div id="single-video-screen"></div>
 
-  <!-- НИЖНЯЯ НАВИГАЦИЯ -->
   <div class="bottom-nav">
     <button class="nav-item active" id="nav-feed" onclick="switchTab('feed')">Лента</button>
     <button class="nav-item" id="nav-account" onclick="switchTab('account')">Аккаунт</button>
   </div>
 
-  <!-- МОДАЛКА ЗАГРУЗКИ MP4 -->
   <div class="modal-overlay" id="upload-modal">
     <div class="modal-sheet">
       <div class="modal-header">
@@ -313,7 +300,6 @@
     </div>
   </div>
 
-  <!-- МОДАЛКА КОММЕНТАРИЕВ (НА ПОЛ ЭКРАНА) -->
   <div class="modal-overlay" id="comments-modal">
     <div class="modal-sheet">
       <div class="modal-header">
@@ -328,7 +314,6 @@
     </div>
   </div>
 
-  <!-- МЕНЮ ТРИ ПОЛОСКИ -->
   <div class="modal-overlay" id="manage-video-modal">
     <div class="modal-sheet">
       <div class="modal-header">
@@ -342,108 +327,96 @@
 </div>
 
 <script>
-  const STORAGE_KEY = 'gem_ini_html_state_v1';
-  const DB_NAME = 'gem_ini_media_db';
-  const STORE_NAME = 'files';
-
+  const socket = io();
   const defaultAva = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%232c2c38' width='100' height='100'/><text x='50' y='62' font-size='40' text-anchor='middle' fill='%23fff'>👤</text></svg>";
 
   let authMode = 'register';
+  let currentUser = null;
+  let allVideos = [];
   let activeCommentVidId = null;
   let managedVidId = null;
   let currentViewedProfile = null;
   let lastRenderedVideoId = null;
   let isAppendingFeed = false;
   let feedObserver = null;
-  const mediaUrlCache = {};
 
-  function loadState() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return { currentUser: null, users: {}, videos: [] };
-      const parsed = JSON.parse(raw);
-      return {
-        currentUser: parsed.currentUser || null,
-        users: parsed.users || {},
-        videos: parsed.videos || []
-      };
-    } catch {
-      return { currentUser: null, users: {}, videos: [] };
+  document.addEventListener('click', (e) => {
+    if (e.target.tagName === 'INPUT') return;
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {});
     }
+  });
+
+  function setAuthMode(mode) {
+    authMode = mode;
+    document.getElementById('tab-reg').classList.toggle('active', mode === 'register');
+    document.getElementById('tab-log').classList.toggle('active', mode === 'login');
+    document.getElementById('auth-submit').innerText = mode === 'register' ? 'Зарегистрироваться' : 'Войти';
+    document.getElementById('auth-error').innerText = '';
   }
 
-  function saveState(state) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  }
+  async function submitAuth() {
+    const username = document.getElementById('auth-username').value.trim();
+    const password = document.getElementById('auth-password').value.trim();
+    const errEl = document.getElementById('auth-error');
+    const url = authMode === 'register' ? '/api/register' : '/api/login';
 
-  let state = loadState();
-
-  /* --- INDEXEDDB ДЛЯ ВИДЕО И АВАТАРОК --- */
-  function openMediaDB() {
-    return new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, 1);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          db.createObjectStore(STORE_NAME);
-        }
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password })
     });
+    const data = await res.json();
+    if (!res.ok) {
+      errEl.innerText = data.error || 'Ошибка входа';
+      return;
+    }
+    errEl.innerText = '';
+    await initApp();
   }
 
-  async function saveMediaBlob(key, blob) {
-    const db = await openMediaDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).put(blob, key);
-      tx.oncomplete = () => {
-        if (mediaUrlCache[key]) {
-          URL.revokeObjectURL(mediaUrlCache[key]);
-          delete mediaUrlCache[key];
-        }
-        resolve();
-      };
-      tx.onerror = () => reject(tx.error);
-    });
+  async function initApp() {
+    const res = await fetch('/api/me');
+    const me = await res.json();
+    if (!me.logged_in) {
+      document.getElementById('auth-screen').style.display = 'flex';
+      return;
+    }
+    currentUser = me.username;
+    document.getElementById('auth-screen').style.display = 'none';
+    renderAccountData(me);
+    await loadFeed();
   }
 
-  async function deleteMediaBlob(key) {
-    const db = await openMediaDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).delete(key);
-      tx.oncomplete = () => {
-        if (mediaUrlCache[key]) {
-          URL.revokeObjectURL(mediaUrlCache[key]);
-          delete mediaUrlCache[key];
-        }
-        resolve();
-      };
-      tx.onerror = () => reject(tx.error);
-    });
+  function switchTab(tab) {
+    closeUserProfile();
+    closeSingleVideo();
+    document.getElementById('feed-tab').classList.toggle('active', tab === 'feed');
+    document.getElementById('account-tab').classList.toggle('active', tab === 'account');
+    document.getElementById('nav-feed').classList.toggle('active', tab === 'feed');
+    document.getElementById('nav-account').classList.toggle('active', tab === 'account');
+
+    document.querySelectorAll('video').forEach(v => v.pause());
+    if (tab === 'feed') loadFeed();
+    if (tab === 'account') refreshAccount();
   }
 
-  async function getMediaUrl(key) {
-    if (!key) return '';
-    if (mediaUrlCache[key]) return mediaUrlCache[key];
-    const db = await openMediaDB();
-    return new Promise((resolve) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const req = tx.objectStore(STORE_NAME).get(key);
-      req.onsuccess = () => {
-        if (req.result) {
-          const url = URL.createObjectURL(req.result);
-          mediaUrlCache[key] = url;
-          resolve(url);
-        } else {
-          resolve('');
-        }
-      };
-      req.onerror = () => resolve('');
-    });
-  }
+  const feedContainer = document.getElementById('feed-container');
+  let snapTimer = null;
+
+  feedContainer.addEventListener('scroll', () => {
+    clearTimeout(snapTimer);
+    snapTimer = setTimeout(() => {
+      const cardHeight = feedContainer.clientHeight;
+      if (!cardHeight) return;
+      const targetIndex = Math.round(feedContainer.scrollTop / cardHeight);
+      const targetTop = targetIndex * cardHeight;
+      if (Math.abs(feedContainer.scrollTop - targetTop) > 2) {
+        feedContainer.scrollTo({ top: targetTop, behavior: 'smooth' });
+      }
+    }, 90);
+    maybeAppendMoreFeed();
+  }, { passive: true });
 
   function shuffleArray(arr, avoidFirstId = null) {
     const copy = [...arr];
@@ -458,146 +431,8 @@
     return copy;
   }
 
-  function uid() {
-    return 'id_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
-  }
-
-  /* ПОЛНОЭКРАННЫЙ РЕЖИМ ПРИ НАЖАТИИ */
-  document.addEventListener('click', (e) => {
-    if (e.target.tagName === 'INPUT') return;
-    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-      document.documentElement.requestFullscreen().catch(() => {});
-    }
-  });
-
-  /* --- АВТОРИЗАЦИЯ --- */
-  function setAuthMode(mode) {
-    authMode = mode;
-    document.getElementById('tab-reg').classList.toggle('active', mode === 'register');
-    document.getElementById('tab-log').classList.toggle('active', mode === 'login');
-    document.getElementById('auth-submit').innerText = mode === 'register' ? 'Зарегистрироваться' : 'Войти';
-    document.getElementById('auth-error').innerText = '';
-  }
-
-  function submitAuth() {
-    const username = document.getElementById('auth-username').value.trim();
-    const password = document.getElementById('auth-password').value.trim();
-    const errEl = document.getElementById('auth-error');
-
-    if (!username || !password) {
-      errEl.innerText = 'Заполни название аккаунта и пароль!';
-      return;
-    }
-
-    if (authMode === 'register') {
-      if (state.users[username]) {
-        errEl.innerText = 'Такой аккаунт уже существует!';
-        return;
-      }
-      state.users[username] = {
-        password,
-        avatarKey: '',
-        followers: []
-      };
-      state.currentUser = username;
-      saveState(state);
-      errEl.innerText = '';
-      initApp();
-    } else {
-      const user = state.users[username];
-      if (!user || user.password !== password) {
-        errEl.innerText = 'Неверное название аккаунта или пароль!';
-        return;
-      }
-      state.currentUser = username;
-      saveState(state);
-      errEl.innerText = '';
-      initApp();
-    }
-  }
-
-  async function initApp() {
-    if (!state.currentUser || !state.users[state.currentUser]) {
-      document.getElementById('auth-screen').style.display = 'flex';
-      return;
-    }
-    document.getElementById('auth-screen').style.display = 'none';
-    await renderAccount();
-    await loadFeed();
-  }
-
-  function switchTab(tab) {
-    closeUserProfile();
-    closeSingleVideo();
-    document.getElementById('feed-tab').classList.toggle('active', tab === 'feed');
-    document.getElementById('account-tab').classList.toggle('active', tab === 'account');
-    document.getElementById('nav-feed').classList.toggle('active', tab === 'feed');
-    document.getElementById('nav-account').classList.toggle('active', tab === 'account');
-
-    document.querySelectorAll('video').forEach(v => v.pause());
-    if (tab === 'feed') {
-      loadFeed();
-    }
-    if (tab === 'account') {
-      renderAccount();
-    }
-  }
-
-  /* --- СВАЙП ПО ОДНОМУ ВИДЕО + БЕСКОНЕЧНАЯ ПОДГРУЗКА --- */
-  const feedContainer = document.getElementById('feed-container');
-
-  let snapTimer = null;
-  feedContainer.addEventListener('scroll', () => {
-    clearTimeout(snapTimer);
-    snapTimer = setTimeout(() => {
-      const cardHeight = feedContainer.clientHeight;
-      if (!cardHeight) return;
-      const targetIndex = Math.round(feedContainer.scrollTop / cardHeight);
-      const targetTop = targetIndex * cardHeight;
-      if (Math.abs(feedContainer.scrollTop - targetTop) > 2) {
-        feedContainer.scrollTo({ top: targetTop, behavior: 'smooth' });
-      }
-    }, 90);
-
-    maybeAppendMoreFeed();
-  }, { passive: true });
-
-  async function maybeAppendMoreFeed() {
-    if (isAppendingFeed || !state.videos.length) return;
-    const cardHeight = feedContainer.clientHeight;
-    if (!cardHeight) return;
-    const cards = feedContainer.querySelectorAll('.video-card');
-    if (!cards.length) return;
-
-    const currentIndex = Math.round(feedContainer.scrollTop / cardHeight);
-    if (currentIndex >= cards.length - 2) {
-      isAppendingFeed = true;
-      try {
-        const batch = shuffleArray(state.videos, lastRenderedVideoId);
-        const htmlParts = [];
-        for (const v of batch) {
-          htmlParts.push(await buildCardHTML(v, false));
-          lastRenderedVideoId = v.id;
-        }
-        feedContainer.insertAdjacentHTML('beforeend', htmlParts.join(''));
-        setupAutoplay();
-      } finally {
-        isAppendingFeed = false;
-      }
-    }
-  }
-
-  /* --- ЛЕНТА --- */
-  async function buildCardHTML(v, isSingleMode = false) {
-    const me = state.currentUser;
-    const isMine = v.author === me;
-    const authorUser = state.users[v.author] || { followers: [], avatarKey: '' };
-    const authorAva = await getMediaUrl(authorUser.avatarKey);
-    const videoUrl = await getMediaUrl(v.mediaKey);
-    const isLiked = v.likes.includes(me);
-    const isSub = authorUser.followers.includes(me);
-    const sortedComments = [...v.comments].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
-
+  function buildCardHTML(v, isSingleMode = false) {
+    const isMine = v.author === currentUser;
     return `
       <div class="video-card" data-vid-id="${v.id}">
         ${isSingleMode ? `
@@ -606,30 +441,30 @@
             ${isMine ? `<button class="top-circle-btn" onclick="openManageModal('${v.id}')">☰</button>` : '<div></div>'}
           </div>
         ` : ''}
-        <video src="${videoUrl || ''}" loop playsinline onclick="togglePlay(this)"></video>
+        <video src="${v.url}" loop playsinline onclick="togglePlay(this)"></video>
         <div class="pause-indicator">⏸</div>
         <div class="video-info">
           <div class="author-row">
             <div class="author-clickable" onclick="openUserProfile('${v.author}')">
-              <img class="mini-ava" src="${authorAva || defaultAva}">
+              <img class="mini-ava ava-user-${v.author}" src="${v.author_avatar || defaultAva}">
               <span class="author-name">${v.author}</span>
             </div>
             ${!isMine ? `
-              <button class="sub-btn sub-btn-${v.author} ${isSub ? 'subscribed' : ''}" onclick="toggleSub('${v.author}')">
-                ${isSub ? 'Вы подписаны' : 'Подписаться'}
+              <button class="sub-btn sub-btn-${v.author} ${v.is_subscribed ? 'subscribed' : ''}" onclick="toggleSub('${v.author}')">
+                ${v.is_subscribed ? 'Вы подписаны' : 'Подписаться'}
               </button>
             ` : ''}
           </div>
           <div class="video-title title-vid-${v.id}">${v.title}</div>
         </div>
         <div class="right-actions">
-          <button class="action-btn like-btn-${v.id} ${isLiked ? 'liked' : ''}" onclick="toggleLike('${v.id}')">
+          <button class="action-btn like-btn-${v.id} ${v.is_liked ? 'liked' : ''}" onclick="toggleLike('${v.id}')">
             <div class="action-icon">♥</div>
-            <span class="action-count like-count-${v.id}">${v.likes.length}</span>
+            <span class="action-count like-count-${v.id}">${v.likes_count}</span>
           </button>
           <button class="action-btn" onclick="openComments('${v.id}')">
             <div class="action-icon">💬</div>
-            <span class="action-count comment-count-${v.id}">${sortedComments.length}</span>
+            <span class="action-count comment-count-${v.id}">${v.comments.length}</span>
           </button>
         </div>
       </div>
@@ -638,19 +473,41 @@
 
   async function loadFeed() {
     lastRenderedVideoId = null;
-    if (!state.videos.length) {
-      feedContainer.innerHTML = `<div class="empty-feed">Лента пока пуста.<br>Загрузи первое видео во вкладке «Аккаунт»!</div>`;
+    const res = await fetch('/api/videos');
+    allVideos = await res.json();
+
+    if (!allVideos.length) {
+      feedContainer.innerHTML = `<div class="empty-feed">Общая лента пока пуста.<br>Загрузи первое видео во вкладке «Аккаунт»!</div>`;
       return;
     }
-    const shuffled = shuffleArray(state.videos);
-    const htmlParts = [];
-    for (const v of shuffled) {
-      htmlParts.push(await buildCardHTML(v, false));
+    const shuffled = shuffleArray(allVideos);
+    feedContainer.innerHTML = shuffled.map(v => {
       lastRenderedVideoId = v.id;
-    }
-    feedContainer.innerHTML = htmlParts.join('');
+      return buildCardHTML(v, false);
+    }).join('');
     feedContainer.scrollTop = 0;
     setupAutoplay();
+  }
+
+  function maybeAppendMoreFeed() {
+    if (isAppendingFeed || !allVideos.length) return;
+    const cardHeight = feedContainer.clientHeight;
+    if (!cardHeight) return;
+    const cards = feedContainer.querySelectorAll('.video-card');
+    if (!cards.length) return;
+
+    const currentIndex = Math.round(feedContainer.scrollTop / cardHeight);
+    if (currentIndex >= cards.length - 2) {
+      isAppendingFeed = true;
+      const batch = shuffleArray(allVideos, lastRenderedVideoId);
+      const html = batch.map(v => {
+        lastRenderedVideoId = v.id;
+        return buildCardHTML(v, false);
+      }).join('');
+      feedContainer.insertAdjacentHTML('beforeend', html);
+      setupAutoplay();
+      isAppendingFeed = false;
+    }
   }
 
   function togglePlay(videoEl) {
@@ -671,9 +528,7 @@
       entries.forEach(entry => {
         const card = entry.target.closest('.video-card');
         if (entry.isIntersecting) {
-          entry.target.play().then(() => {
-            card.classList.remove('paused');
-          }).catch(() => {});
+          entry.target.play().then(() => card.classList.remove('paused')).catch(() => {});
         } else {
           entry.target.pause();
         }
@@ -682,91 +537,66 @@
     videos.forEach(v => feedObserver.observe(v));
   }
 
-  /* --- ЛАЙК И ПОДПИСКА БЕЗ СБРОСА ВИДЕО --- */
-  function toggleLike(vidId) {
-    const me = state.currentUser;
-    const v = state.videos.find(item => item.id === vidId);
-    if (!v || !me) return;
-
-    const idx = v.likes.indexOf(me);
-    let liked = false;
-    if (idx >= 0) {
-      v.likes.splice(idx, 1);
-      liked = false;
-    } else {
-      v.likes.push(me);
-      liked = true;
-    }
-    saveState(state);
-
-    document.querySelectorAll(`.like-btn-${vidId}`).forEach(btn => btn.classList.toggle('liked', liked));
-    document.querySelectorAll(`.like-count-${vidId}`).forEach(el => { el.innerText = v.likes.length; });
+  async function toggleLike(vidId) {
+    const res = await fetch(`/api/video/${vidId}/like`, { method: 'POST' });
+    if (!res.ok) return;
+    const data = await res.json();
+    document.querySelectorAll(`.like-btn-${vidId}`).forEach(btn => btn.classList.toggle('liked', data.liked));
+    document.querySelectorAll(`.like-count-${vidId}`).forEach(el => { el.innerText = data.likes_count; });
   }
 
-  function toggleSub(targetUser) {
-    const me = state.currentUser;
-    if (!me || me === targetUser || !state.users[targetUser]) return;
-
-    const followers = state.users[targetUser].followers;
-    const idx = followers.indexOf(me);
-    let subscribed = false;
-    if (idx >= 0) {
-      followers.splice(idx, 1);
-      subscribed = false;
-    } else {
-      followers.push(me);
-      subscribed = true;
-    }
-    saveState(state);
-
-    document.querySelectorAll(`.sub-btn-${targetUser}`).forEach(btn => {
-      btn.classList.toggle('subscribed', subscribed);
-      btn.innerText = subscribed ? 'Вы подписаны' : 'Подписаться';
+  async function toggleSub(targetUser) {
+    const res = await fetch('/api/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target: targetUser })
     });
-
+    if (!res.ok) return;
+    const data = await res.json();
+    document.querySelectorAll(`.sub-btn-${targetUser}`).forEach(btn => {
+      btn.classList.toggle('subscribed', data.subscribed);
+      btn.innerText = data.subscribed ? 'Вы подписаны' : 'Подписаться';
+    });
     if (currentViewedProfile === targetUser) {
-      document.getElementById('other-followers').innerText = followers.length;
+      document.getElementById('other-followers').innerText = data.followers_count;
       const profBtn = document.getElementById('other-sub-btn');
-      profBtn.innerText = subscribed ? 'Вы подписаны' : 'Подписаться';
-      profBtn.style.background = subscribed ? '#2c2c38' : '#fe2c55';
+      profBtn.innerText = data.subscribed ? 'Вы подписаны' : 'Подписаться';
+      profBtn.style.background = data.subscribed ? '#2c2c38' : '#fe2c55';
     }
   }
 
-  /* --- АККАУНТ И ЗАГРУЗКА --- */
-  async function renderAccount() {
-    const me = state.currentUser;
-    const userObj = state.users[me];
-    if (!userObj) return;
+  function renderAccountData(me) {
+    document.getElementById('my-username').innerText = me.username;
+    document.getElementById('my-followers').innerText = me.followers_count;
+    document.getElementById('my-avatar').src = me.avatar || defaultAva;
+    document.getElementById('my-videos-list').innerHTML = (me.videos || []).map(v => `
+      <div class="grid-vid-card" onclick="openSingleVideo('${v.id}')">
+        <video src="${v.url}#t=0.1" preload="metadata"></video>
+        <div class="grid-vid-title">${v.title}</div>
+      </div>
+    `).join('');
+  }
 
-    document.getElementById('my-username').innerText = me;
-    document.getElementById('my-followers').innerText = userObj.followers.length;
-    const avaUrl = await getMediaUrl(userObj.avatarKey);
-    document.getElementById('my-avatar').src = avaUrl || defaultAva;
-
-    const myVids = state.videos.filter(v => v.author === me).reverse();
-    const cards = [];
-    for (const v of myVids) {
-      const vidUrl = await getMediaUrl(v.mediaKey);
-      cards.push(`
-        <div class="grid-vid-card" onclick="openSingleVideo('${v.id}')">
-          <video src="${vidUrl || ''}#t=0.1" preload="metadata"></video>
-          <div class="grid-vid-title">${v.title}</div>
-        </div>
-      `);
-    }
-    document.getElementById('my-videos-list').innerHTML = cards.join('');
+  async function refreshAccount() {
+    const res = await fetch('/api/me');
+    const me = await res.json();
+    if (me.logged_in) renderAccountData(me);
   }
 
   async function uploadAvatar(input) {
     const file = input.files[0];
     if (!file) return;
-    const me = state.currentUser;
-    const avaKey = 'ava_' + me + '_' + uid();
-    await saveMediaBlob(avaKey, file);
-    state.users[me].avatarKey = avaKey;
-    saveState(state);
+    const fd = new FormData();
+    fd.append('avatar', file);
+    const res = await fetch('/api/avatar', { method: 'POST', body: fd });
+    const data = await res.json();
     input.value = '';
-    await renderAccount();
+    if (res.ok) {
+      document.getElementById('my-avatar').src = data.avatar || defaultAva;
+      refreshAccount();
+    } else {
+      alert(data.error || 'Ошибка загрузки аватарки');
+    }
   }
 
   function openUploadModal() {
@@ -787,7 +617,6 @@
     if (!file) return alert('Выбери MP4 файл!');
     if (!file.name.toLowerCase().endsWith('.mp4')) return alert('Разрешены только MP4 видео!');
 
-    const title = titleInput.value.trim() || 'Без названия';
     const btn = document.getElementById('upload-btn');
     const progressWrap = document.getElementById('upload-progress-wrap');
     const progressBar = document.getElementById('upload-progress-bar');
@@ -797,8 +626,14 @@
     btn.innerText = 'Загрузка: 0%';
     progressWrap.style.display = 'block';
 
-    const reader = new FileReader();
-    reader.onprogress = (e) => {
+    const fd = new FormData();
+    fd.append('video', file);
+    fd.append('title', titleInput.value.trim() || 'Без названия');
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/upload_video');
+
+    xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) {
         const pct = Math.round((e.loaded / e.total) * 100);
         progressBar.style.width = pct + '%';
@@ -807,83 +642,55 @@
       }
     };
 
-    reader.onload = async () => {
-      progressBar.style.width = '90%';
-      progressText.innerText = '90%';
-      btn.innerText = 'Загрузка: 90%';
-
-      const blob = new Blob([reader.result], { type: 'video/mp4' });
-      const mediaKey = 'vid_' + uid();
-      await saveMediaBlob(mediaKey, blob);
-
-      state.videos.push({
-        id: uid(),
-        author: state.currentUser,
-        title,
-        mediaKey,
-        likes: [],
-        comments: []
-      });
-      saveState(state);
-
-      progressBar.style.width = '100%';
-      progressText.innerText = '100%';
-      btn.innerText = 'Загрузка: 100%';
-
-      fileInput.value = '';
-      titleInput.value = '';
-
-      setTimeout(async () => {
-        btn.disabled = false;
-        btn.innerText = 'Опубликовать';
+    xhr.onload = async () => {
+      btn.disabled = false;
+      btn.innerText = 'Опубликовать';
+      if (xhr.status >= 200 && xhr.status < 300) {
+        fileInput.value = '';
+        titleInput.value = '';
         progressWrap.style.display = 'none';
         closeModal('upload-modal');
-        await renderAccount();
+        await refreshAccount();
         await loadFeed();
-      }, 250);
+      } else {
+        progressWrap.style.display = 'none';
+        alert('Ошибка загрузки видео');
+      }
     };
 
-    reader.readAsArrayBuffer(file);
+    xhr.send(fd);
   }
 
-  /* --- ЧУЖОЙ ПРОФИЛЬ --- */
   async function openUserProfile(username) {
-    if (username === state.currentUser) {
+    if (username === currentUser) {
       closeModal('comments-modal');
       closeSingleVideo();
       switchTab('account');
       return;
     }
-    const targetUser = state.users[username];
-    if (!targetUser) return;
+    const res = await fetch(`/api/user/${encodeURIComponent(username)}`);
+    if (!res.ok) return;
+    const profile = await res.json();
 
     closeModal('comments-modal');
     closeSingleVideo();
     document.querySelectorAll('video').forEach(v => v.pause());
 
     currentViewedProfile = username;
-    document.getElementById('other-username').innerText = username;
-    document.getElementById('other-followers').innerText = targetUser.followers.length;
-    const avaUrl = await getMediaUrl(targetUser.avatarKey);
-    document.getElementById('other-avatar').src = avaUrl || defaultAva;
+    document.getElementById('other-username').innerText = profile.username;
+    document.getElementById('other-followers').innerText = profile.followers_count;
+    document.getElementById('other-avatar').src = profile.avatar || defaultAva;
 
-    const isSub = targetUser.followers.includes(state.currentUser);
     const subBtn = document.getElementById('other-sub-btn');
-    subBtn.innerText = isSub ? 'Вы подписаны' : 'Подписаться';
-    subBtn.style.background = isSub ? '#2c2c38' : '#fe2c55';
+    subBtn.innerText = profile.is_subscribed ? 'Вы подписаны' : 'Подписаться';
+    subBtn.style.background = profile.is_subscribed ? '#2c2c38' : '#fe2c55';
 
-    const userVids = state.videos.filter(v => v.author === username).reverse();
-    const cards = [];
-    for (const v of userVids) {
-      const vidUrl = await getMediaUrl(v.mediaKey);
-      cards.push(`
-        <div class="grid-vid-card" onclick="openSingleVideo('${v.id}')">
-          <video src="${vidUrl || ''}#t=0.1" preload="metadata"></video>
-          <div class="grid-vid-title">${v.title}</div>
-        </div>
-      `);
-    }
-    document.getElementById('other-videos-list').innerHTML = cards.join('');
+    document.getElementById('other-videos-list').innerHTML = (profile.videos || []).map(v => `
+      <div class="grid-vid-card" onclick="openSingleVideo('${v.id}')">
+        <video src="${v.url}#t=0.1" preload="metadata"></video>
+        <div class="grid-vid-title">${v.title}</div>
+      </div>
+    `).join('');
     document.getElementById('user-profile-screen').classList.add('open');
   }
 
@@ -896,14 +703,15 @@
     if (currentViewedProfile) toggleSub(currentViewedProfile);
   }
 
-  /* --- ПРОСМОТР И УПРАВЛЕНИЕ ВИДЕО --- */
   async function openSingleVideo(vidId) {
-    const v = state.videos.find(item => item.id === vidId);
+    const res = await fetch('/api/videos');
+    allVideos = await res.json();
+    const v = allVideos.find(item => item.id === vidId);
     if (!v) return;
     document.querySelectorAll('video').forEach(el => el.pause());
 
     const screen = document.getElementById('single-video-screen');
-    screen.innerHTML = await buildCardHTML(v, true);
+    screen.innerHTML = buildCardHTML(v, true);
     screen.classList.add('open');
     const vidEl = screen.querySelector('video');
     vidEl.play().catch(() => {});
@@ -923,46 +731,43 @@
   }
 
   async function renameCurrentManagedVideo() {
-    const v = state.videos.find(item => item.id === managedVidId);
-    if (!v) return;
-    const newTitle = prompt('Новое название видео:', v.title);
+    const v = allVideos.find(item => item.id === managedVidId);
+    const newTitle = prompt('Новое название видео:', v ? v.title : '');
     if (!newTitle || !newTitle.trim()) return;
 
-    v.title = newTitle.trim();
-    saveState(state);
-
-    document.querySelectorAll(`.title-vid-${v.id}`).forEach(el => { el.innerText = v.title; });
-    closeModal('manage-video-modal');
-    await renderAccount();
+    const res = await fetch(`/api/video/${managedVidId}/rename`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: newTitle.trim() })
+    });
+    if (res.ok) {
+      closeModal('manage-video-modal');
+      await refreshAccount();
+    }
   }
 
   async function deleteCurrentManagedVideo() {
-    if (!confirm('Удалить это видео навсегда из профиля и ленты?')) return;
-    const idx = state.videos.findIndex(item => item.id === managedVidId);
-    if (idx >= 0) {
-      const vid = state.videos[idx];
-      await deleteMediaBlob(vid.mediaKey);
-      state.videos.splice(idx, 1);
-      saveState(state);
+    if (!confirm('Удалить это видео навсегда?')) return;
+    const res = await fetch(`/api/video/${managedVidId}/delete`, { method: 'POST' });
+    if (res.ok) {
+      closeModal('manage-video-modal');
+      closeSingleVideo();
+      await refreshAccount();
     }
-
-    document.querySelectorAll(`.video-card[data-vid-id="${managedVidId}"]`).forEach(el => el.remove());
-    closeModal('manage-video-modal');
-    closeSingleVideo();
-    await renderAccount();
   }
 
-  /* --- КОММЕНТАРИИ --- */
   async function openComments(vidId) {
     activeCommentVidId = vidId;
-    await renderComments();
+    const res = await fetch('/api/videos');
+    allVideos = await res.json();
+    renderComments();
     document.getElementById('comments-modal').classList.add('open');
   }
 
-  async function renderComments() {
-    const v = state.videos.find(item => item.id === activeCommentVidId);
+  function renderComments() {
+    const v = allVideos.find(item => item.id === activeCommentVidId);
     if (!v) return;
-    const isAuthor = v.author === state.currentUser;
+    const isAuthor = v.author === currentUser;
     const list = document.getElementById('comments-list');
 
     if (!v.comments.length) {
@@ -970,72 +775,84 @@
       return;
     }
 
-    const sorted = [...v.comments].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
-    const items = [];
-    for (const c of sorted) {
-      const cUser = state.users[c.author] || { avatarKey: '' };
-      const cAva = await getMediaUrl(cUser.avatarKey);
-      items.push(`
-        <div class="comment-item ${c.pinned ? 'pinned' : ''}">
-          ${c.pinned ? '<span class="pin-badge">📌 Закреплено автором</span>' : ''}
-          <div class="comment-top">
-            <div class="comment-user-link" onclick="openUserProfile('${c.author}')">
-              <img class="comment-ava" src="${cAva || defaultAva}">
-              <span class="comment-author">${c.author}</span>
-            </div>
-            ${isAuthor ? `
-              <div class="comment-tools">
-                <button onclick="pinComment('${c.id}')">${c.pinned ? 'Открепить' : 'Закрепить'}</button>
-                <button onclick="delComment('${c.id}')" style="color:#ff6b8b">Удалить</button>
-              </div>
-            ` : ''}
+    list.innerHTML = v.comments.map(c => `
+      <div class="comment-item ${c.pinned ? 'pinned' : ''}">
+        ${c.pinned ? '<span class="pin-badge">📌 Закреплено автором</span>' : ''}
+        <div class="comment-top">
+          <div class="comment-user-link" onclick="openUserProfile('${c.author}')">
+            <img class="comment-ava ava-user-${c.author}" src="${c.author_avatar || defaultAva}">
+            <span class="comment-author">${c.author}</span>
           </div>
-          <div class="comment-text">${c.text}</div>
+          ${isAuthor ? `
+            <div class="comment-tools">
+              <button onclick="pinComment('${c.id}')">${c.pinned ? 'Открепить' : 'Закрепить'}</button>
+              <button onclick="delComment('${c.id}')" style="color:#ff6b8b">Удалить</button>
+            </div>
+          ` : ''}
         </div>
-      `);
-    }
-    list.innerHTML = items.join('');
+        <div class="comment-text">${c.text}</div>
+      </div>
+    `).join('');
   }
 
   async function sendComment() {
     const input = document.getElementById('comment-input');
     const text = input.value.trim();
     if (!text) return;
-
-    const v = state.videos.find(item => item.id === activeCommentVidId);
-    if (!v) return;
-
-    v.comments.push({
-      id: uid(),
-      author: state.currentUser,
-      text,
-      pinned: false
+    const res = await fetch(`/api/video/${activeCommentVidId}/comment`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text })
     });
-    saveState(state);
-
-    input.value = '';
-    document.querySelectorAll(`.comment-count-${v.id}`).forEach(el => { el.innerText = v.comments.length; });
-    await renderComments();
+    if (res.ok) {
+      input.value = '';
+      await openComments(activeCommentVidId);
+    }
   }
 
   async function pinComment(cid) {
-    const v = state.videos.find(item => item.id === activeCommentVidId);
-    if (!v) return;
-    v.comments.forEach(c => {
-      c.pinned = c.id === cid ? !c.pinned : false;
-    });
-    saveState(state);
-    await renderComments();
+    await fetch(`/api/video/${activeCommentVidId}/comment/${cid}/pin`, { method: 'POST' });
+    await openComments(activeCommentVidId);
   }
 
   async function delComment(cid) {
-    const v = state.videos.find(item => item.id === activeCommentVidId);
-    if (!v) return;
-    v.comments = v.comments.filter(c => c.id !== cid);
-    saveState(state);
-    document.querySelectorAll(`.comment-count-${v.id}`).forEach(el => { el.innerText = v.comments.length; });
-    await renderComments();
+    await fetch(`/api/video/${activeCommentVidId}/comment/${cid}/delete`, { method: 'POST' });
+    await openComments(activeCommentVidId);
   }
+
+  socket.on('like_updated', (data) => {
+    document.querySelectorAll(`.like-count-${data.vid_id}`).forEach(el => { el.innerText = data.likes_count; });
+  });
+
+  socket.on('follow_updated', (data) => {
+    if (currentViewedProfile === data.target) {
+      document.getElementById('other-followers').innerText = data.followers_count;
+    }
+    if (currentUser === data.target) {
+      document.getElementById('my-followers').innerText = data.followers_count;
+    }
+  });
+
+  socket.on('video_renamed', (data) => {
+    document.querySelectorAll(`.title-vid-${data.vid_id}`).forEach(el => { el.innerText = data.title; });
+  });
+
+  socket.on('video_deleted', (data) => {
+    document.querySelectorAll(`.video-card[data-vid-id="${data.vid_id}"]`).forEach(el => el.remove());
+  });
+
+  socket.on('avatar_updated', (data) => {
+    document.querySelectorAll(`.ava-user-${data.username}`).forEach(img => { img.src = data.avatar || defaultAva; });
+  });
+
+  socket.on('comments_updated', (data) => {
+    document.querySelectorAll(`.comment-count-${data.vid_id}`).forEach(el => { el.innerText = data.comments_count; });
+    const target = allVideos.find(item => item.id === data.vid_id);
+    if (target) target.comments = data.comments;
+    if (activeCommentVidId === data.vid_id && document.getElementById('comments-modal').classList.contains('open')) {
+      renderComments();
+    }
+  });
 
   initApp();
 </script>
