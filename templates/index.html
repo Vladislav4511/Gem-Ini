@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Gem Ini</title>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
     body { background: #000; color: #fff; overflow: hidden; height: 100dvh; display: flex; justify-content: center; }
@@ -13,7 +14,6 @@
       position: relative; display: flex; flex-direction: column; overflow: hidden;
     }
 
-    /* ЭКРАН АВТОРИЗАЦИИ */
     #auth-screen {
       position: absolute; inset: 0; background: #0a0a0c; z-index: 100;
       display: flex; flex-direction: column; justify-content: center; padding: 30px;
@@ -40,11 +40,9 @@
     }
     .error-msg { color: #ff4d6d; font-size: 14px; text-align: center; margin-top: 12px; min-height: 20px; }
 
-    /* ВКЛАДКИ */
     .tab-content { flex: 1; height: calc(100dvh - 60px); overflow: hidden; display: none; }
     .tab-content.active { display: block; }
 
-    /* ЛЕНТА */
     #feed-container {
       width: 100%; height: 100%; overflow-y: scroll;
       scroll-snap-type: y mandatory; scrollbar-width: none;
@@ -55,7 +53,6 @@
       justify-content: center; color: #666; text-align: center; padding: 20px;
     }
 
-    /* КАРТОЧКА ВИДЕО (И В ЛЕНТЕ, И ПРИ ПРОСМОТРЕ ИЗ ПРОФИЛЯ) */
     .video-card {
       width: 100%; height: 100%; scroll-snap-align: start;
       position: relative; background: #000; display: flex; align-items: center; justify-content: center;
@@ -63,7 +60,6 @@
     #feed-container .video-card { height: calc(100dvh - 60px); }
     .video-card video { width: 100%; height: 100%; object-fit: cover; }
 
-    /* ИКОНКА ПАУЗЫ ⏸ */
     .pause-indicator {
       position: absolute; font-size: 64px; color: rgba(255, 255, 255, 0.85);
       background: rgba(0, 0, 0, 0.45); width: 96px; height: 96px; border-radius: 50%;
@@ -72,7 +68,6 @@
     }
     .video-card.paused .pause-indicator { display: flex; }
 
-    /* ВЕРХНЯЯ ПАНЕЛЬ В ПРОСМОТРЕ ВИДЕО (НАЗАД И ТРИ ПОЛОСКИ) */
     .video-top-bar {
       position: absolute; top: 16px; left: 16px; right: 16px;
       display: flex; justify-content: space-between; align-items: center; z-index: 15;
@@ -83,7 +78,6 @@
       display: flex; align-items: center; justify-content: center; cursor: pointer;
     }
 
-    /* ОВЕРЛЕЙ ВНИЗУ ВИДЕО */
     .video-info {
       position: absolute; left: 14px; bottom: 20px; right: 75px;
       text-shadow: 0 1px 4px rgba(0,0,0,0.85); z-index: 10;
@@ -102,7 +96,6 @@
     .sub-btn.subscribed { background: rgba(255,255,255,0.28); color: #fff; }
     .video-title { font-size: 14px; line-height: 1.3; word-break: break-word; }
 
-    /* ПРАВЫЕ ДЕЙСТВИЯ */
     .right-actions {
       position: absolute; right: 12px; bottom: 24px;
       display: flex; flex-direction: column; align-items: center; gap: 18px; z-index: 10;
@@ -118,7 +111,6 @@
     .action-btn.liked .action-icon { color: #fe2c55; }
     .action-count { font-size: 12px; font-weight: 700; }
 
-    /* АККАУНТ (СВОЙ И ЧУЖОЙ) */
     #account-tab, #user-profile-screen { overflow-y: auto; padding: 24px 16px; background: #0f0f12; }
     #user-profile-screen {
       position: absolute; inset: 0; z-index: 40; display: none;
@@ -158,13 +150,11 @@
       font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
 
-    /* ОВЕРЛЕЙ ПРОСМОТРА ОДНОГО ВИДЕО ИЗ ПРОФИЛЯ */
     #single-video-screen {
       position: absolute; inset: 0; background: #000; z-index: 45; display: none;
     }
     #single-video-screen.open { display: block; }
 
-    /* НИЖНЯЯ НАВИГАЦИЯ */
     .bottom-nav {
       height: 60px; background: #000; border-top: 1px solid #1f1f24;
       display: flex; align-items: center; justify-content: space-around; z-index: 20;
@@ -175,7 +165,6 @@
     }
     .nav-item.active { color: #fff; }
 
-    /* МОДАЛКИ */
     .modal-overlay {
       position: absolute; inset: 0; background: rgba(0,0,0,0.7); z-index: 60;
       display: none; align-items: flex-end;
@@ -185,7 +174,6 @@
       width: 100%; background: #16161b; border-radius: 20px 20px 0 0;
       padding: 18px; display: flex; flex-direction: column;
     }
-    /* КОММЕНТАРИИ РОВНО НА ПОЛ ЭКРАНА */
     #comments-modal .modal-sheet { height: 50dvh; }
 
     .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
@@ -212,7 +200,6 @@
       padding: 0 16px; border-radius: 20px; border: none; background: #fe2c55; color: #fff; font-weight: 700;
     }
 
-    /* МЕНЮ ТРИ ПОЛОСКИ (УПРАВЛЕНИЕ ВИДЕО) */
     .menu-option-btn {
       width: 100%; padding: 15px; background: #22222a; border: none; border-radius: 12px;
       color: #fff; font-size: 16px; font-weight: 700; text-align: left; margin-bottom: 10px; cursor: pointer;
@@ -223,7 +210,6 @@
 <body>
 
 <div class="app-shell" id="app-root">
-  <!-- ЭКРАН АВТОРИЗАЦИИ -->
   <div id="auth-screen">
     <div class="logo-title">Gem Ini</div>
     <div class="logo-sub">Твоя вертикальная лента</div>
@@ -237,12 +223,10 @@
     <div class="error-msg" id="auth-error"></div>
   </div>
 
-  <!-- ВКЛАДКА 1: ЛЕНТА -->
   <div id="feed-tab" class="tab-content active">
     <div id="feed-container"></div>
   </div>
 
-  <!-- ВКЛАДКА 2: СВОЙ АККАУНТ -->
   <div id="account-tab" class="tab-content">
     <div class="profile-header">
       <div class="avatar-wrapper" onclick="document.getElementById('ava-input').click()">
@@ -257,7 +241,6 @@
     <div class="videos-grid" id="my-videos-list"></div>
   </div>
 
-  <!-- ЭКРАН ЧУЖОГО ПРОФИЛЯ -->
   <div id="user-profile-screen">
     <div class="profile-header">
       <button class="back-profile-btn" onclick="closeUserProfile()">← Назад</button>
@@ -271,16 +254,13 @@
     <div class="videos-grid" id="other-videos-list"></div>
   </div>
 
-  <!-- ЭКРАН ПРОСМОТРА ОДНОГО ВИДЕО ИЗ ПРОФИЛЯ -->
   <div id="single-video-screen"></div>
 
-  <!-- НИЖНЯЯ ПАНЕЛЬ -->
   <div class="bottom-nav">
     <button class="nav-item active" id="nav-feed" onclick="switchTab('feed')">Лента</button>
     <button class="nav-item" id="nav-account" onclick="switchTab('account')">Аккаунт</button>
   </div>
 
-  <!-- МОДАЛКА: ЗАГРУЗКА MP4 -->
   <div class="modal-overlay" id="upload-modal">
     <div class="modal-sheet">
       <div class="modal-header">
@@ -293,7 +273,6 @@
     </div>
   </div>
 
-  <!-- МОДАЛКА: КОММЕНТАРИИ (НА ПОЛ ЭКРАНА) -->
   <div class="modal-overlay" id="comments-modal">
     <div class="modal-sheet">
       <div class="modal-header">
@@ -308,7 +287,6 @@
     </div>
   </div>
 
-  <!-- МОДАЛКА: ТРИ ПОЛОСКИ (ИЗМЕНИТЬ / УДАЛИТЬ ВИДЕО) -->
   <div class="modal-overlay" id="manage-video-modal">
     <div class="modal-sheet">
       <div class="modal-header">
@@ -322,6 +300,7 @@
 </div>
 
 <script>
+  const socket = io();
   let authMode = 'register';
   let currentUser = null;
   let allVideosMap = {};
@@ -333,11 +312,125 @@
 
   const defaultAva = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%232c2c38' width='100' height='100'/><text x='50' y='62' font-size='40' text-anchor='middle' fill='%23fff'>👤</text></svg>";
 
-  /* 3. ПОЛНОЭКРАННЫЙ РЕЖИМ ПРИ НАЖАТИИ НА ЛЮБОЕ МЕСТО */
   document.addEventListener('click', (e) => {
     if (e.target.tagName === 'INPUT') return;
     if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
       document.documentElement.requestFullscreen().catch(() => {});
+    }
+  });
+
+  /* --- МГНОВЕННОЕ ОБНОВЛЕНИЕ У ВСЕХ ПОЛЬЗОВАТЕЛЕЙ --- */
+  socket.on('like_updated', (payload) => {
+    const { actor, vid_id, liked, likes_count } = payload;
+    if (allVideosMap[vid_id]) {
+      allVideosMap[vid_id].likes_count = likes_count;
+      if (currentUser && actor === currentUser.username) {
+        allVideosMap[vid_id].is_liked = liked;
+      }
+    }
+    document.querySelectorAll(`.like-count-${vid_id}`).forEach(span => {
+      span.innerText = likes_count;
+    });
+    if (currentUser && actor === currentUser.username) {
+      document.querySelectorAll(`.like-btn-${vid_id}`).forEach(btn => {
+        btn.classList.toggle('liked', liked);
+      });
+    }
+  });
+
+  socket.on('follow_updated', (payload) => {
+    const { actor, target, subscribed, followers_count } = payload;
+    if (currentUser && currentUser.username === target) {
+      document.getElementById('my-followers').innerText = followers_count;
+    }
+    if (currentViewedProfile === target) {
+      document.getElementById('other-followers').innerText = followers_count;
+      if (currentUser && actor === currentUser.username) {
+        const profBtn = document.getElementById('other-sub-btn');
+        profBtn.innerText = subscribed ? 'Вы подписаны' : 'Подписаться';
+        profBtn.style.background = subscribed ? '#2c2c38' : '#fe2c55';
+      }
+    }
+    if (currentUser && actor === currentUser.username) {
+      Object.values(allVideosMap).forEach(v => {
+        if (v.author === target) v.is_subscribed = subscribed;
+      });
+      document.querySelectorAll(`.sub-btn-${target}`).forEach(btn => {
+        btn.classList.toggle('subscribed', subscribed);
+        btn.innerText = subscribed ? 'Вы подписаны' : 'Подписаться';
+      });
+    }
+  });
+
+  socket.on('comments_updated', (payload) => {
+    const { vid_id, comments, comments_count } = payload;
+    if (allVideosMap[vid_id]) {
+      allVideosMap[vid_id].comments = comments;
+    }
+    document.querySelectorAll(`.comment-count-${vid_id}`).forEach(el => {
+      el.innerText = comments_count;
+    });
+    if (activeCommentVidId === vid_id && document.getElementById('comments-modal').classList.contains('open')) {
+      renderComments();
+    }
+  });
+
+  socket.on('video_added', (payload) => {
+    const v = payload.video;
+    allVideosMap[v.id] = v;
+    const container = document.getElementById('feed-container');
+    if (container && container.querySelector('.empty-feed')) {
+      container.innerHTML = '';
+    }
+    if (container && !watchedIds.has(v.id)) {
+      watchedIds.add(v.id);
+      container.insertAdjacentHTML('afterbegin', createVideoCardHTML(v, false));
+      setupAutoplay();
+    }
+    if (currentUser && v.author === currentUser.username) {
+      refreshMyAccount();
+    }
+    if (currentViewedProfile === v.author) {
+      openUserProfile(v.author);
+    }
+  });
+
+  socket.on('video_renamed', (payload) => {
+    const { vid_id, title } = payload;
+    if (allVideosMap[vid_id]) {
+      allVideosMap[vid_id].title = title;
+    }
+    document.querySelectorAll(`.title-vid-${vid_id}`).forEach(el => {
+      el.innerText = title;
+    });
+    if (currentUser) refreshMyAccount();
+  });
+
+  socket.on('video_deleted', (payload) => {
+    const { vid_id } = payload;
+    delete allVideosMap[vid_id];
+    document.querySelectorAll(`.video-card[data-vid-id="${vid_id}"]`).forEach(el => el.remove());
+    if (currentUser) refreshMyAccount();
+    if (currentViewedProfile) openUserProfile(currentViewedProfile);
+  });
+
+  socket.on('avatar_updated', (payload) => {
+    const { username, avatar } = payload;
+    Object.values(allVideosMap).forEach(v => {
+      if (v.author === username) v.author_avatar = avatar;
+      (v.comments || []).forEach(c => {
+        if (c.author === username) c.author_avatar = avatar;
+      });
+    });
+    if (currentUser && currentUser.username === username) {
+      currentUser.avatar = avatar;
+      document.getElementById('my-avatar').src = avatar || defaultAva;
+    }
+    if (currentViewedProfile === username) {
+      document.getElementById('other-avatar').src = avatar || defaultAva;
+    }
+    if (activeCommentVidId && document.getElementById('comments-modal').classList.contains('open')) {
+      renderComments();
     }
   });
 
@@ -353,7 +446,7 @@
     const username = document.getElementById('auth-username').value;
     const password = document.getElementById('auth-password').value;
     const endpoint = authMode === 'register' ? '/api/register' : '/api/login';
-    
+
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
@@ -387,7 +480,7 @@
     document.getElementById('account-tab').classList.toggle('active', tab === 'account');
     document.getElementById('nav-feed').classList.toggle('active', tab === 'feed');
     document.getElementById('nav-account').classList.toggle('active', tab === 'account');
-    
+
     document.querySelectorAll('video').forEach(v => v.pause());
     if (tab === 'feed') {
       const container = document.getElementById('feed-container');
@@ -406,9 +499,8 @@
     }
   }
 
-  /* ГЕНЕРАЦИЯ HTML ОДНОЙ КАРТОЧКИ ВИДЕО */
   function createVideoCardHTML(v, isSingleMode = false) {
-    const isMine = v.author === currentUser.username;
+    const isMine = currentUser && v.author === currentUser.username;
     return `
       <div class="video-card" data-vid-id="${v.id}">
         ${isSingleMode ? `
@@ -447,7 +539,6 @@
     `;
   }
 
-  /* 7. ЛЕНТА: СНАЧАЛА НОВЫЕ, ЗАТЕМ СТАРЫЕ В РАНДОМНОМ ПОРЯДКЕ */
   async function loadFeed(reset = false) {
     if (isLoadingMore) return;
     isLoadingMore = true;
@@ -468,10 +559,7 @@
       watchedIds.clear();
     }
 
-    // Ищем новые (еще не показанные в ленте)
     let batch = serverVideos.filter(v => !watchedIds.has(v.id));
-
-    // Если новые закончились — берем старые в случайном порядке
     if (batch.length === 0) {
       batch = [...serverVideos].sort(() => Math.random() - 0.5);
     }
@@ -485,14 +573,12 @@
     isLoadingMore = false;
   }
 
-  /* Бесконечная подгрузка при прокрутке к концу */
   document.getElementById('feed-container').addEventListener('scroll', function() {
     if (this.scrollTop + this.clientHeight >= this.scrollHeight - 200) {
       loadFeed(false);
     }
   });
 
-  /* 5. ПАУЗА С ЗНАЧКОМ ⏸ */
   function togglePlay(videoEl) {
     const card = videoEl.closest('.video-card');
     if (videoEl.paused) {
@@ -521,53 +607,18 @@
     videos.forEach(v => observer.observe(v));
   }
 
-  /* 1. ЛАЙК БЕЗ ПЕРЕЗАПУСКА ВИДЕО */
   async function toggleLike(vidId) {
-    const res = await fetch(`/api/video/${vidId}/like`, { method: 'POST' });
-    const data = await res.json();
-    if (!data.ok) return;
-
-    if (allVideosMap[vidId]) {
-      allVideosMap[vidId].is_liked = data.liked;
-      allVideosMap[vidId].likes_count = data.likes_count;
-    }
-
-    document.querySelectorAll(`.like-btn-${vidId}`).forEach(btn => {
-      btn.classList.toggle('liked', data.liked);
-    });
-    document.querySelectorAll(`.like-count-${vidId}`).forEach(span => {
-      span.innerText = data.likes_count;
-    });
+    await fetch(`/api/video/${vidId}/like`, { method: 'POST' });
   }
 
-  /* 1. ПОДПИСКА БЕЗ ПЕРЕЗАПУСКА ВИДЕО */
   async function toggleSub(author) {
-    const res = await fetch('/api/subscribe', {
+    await fetch('/api/subscribe', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({ target: author })
     });
-    const data = await res.json();
-    if (!data.ok) return;
-
-    Object.values(allVideosMap).forEach(v => {
-      if (v.author === author) v.is_subscribed = data.subscribed;
-    });
-
-    document.querySelectorAll(`.sub-btn-${author}`).forEach(btn => {
-      btn.classList.toggle('subscribed', data.subscribed);
-      btn.innerText = data.subscribed ? 'Вы подписаны' : 'Подписаться';
-    });
-
-    if (currentViewedProfile === author) {
-      document.getElementById('other-followers').innerText = data.followers_count;
-      const profBtn = document.getElementById('other-sub-btn');
-      profBtn.innerText = data.subscribed ? 'Вы подписаны' : 'Подписаться';
-      profBtn.style.background = data.subscribed ? '#2c2c38' : '#fe2c55';
-    }
   }
 
-  /* --- СВОЙ АККАУНТ --- */
   function renderAccount(me) {
     document.getElementById('my-username').innerText = me.username;
     document.getElementById('my-followers').innerText = me.followers_count;
@@ -585,9 +636,8 @@
     }).join('');
   }
 
-  /* 2. ЧУЖОЙ АККАУНТ ИЗ КОММЕНТАРИЕВ ИЛИ ЛЕНТЫ */
   async function openUserProfile(username) {
-    if (username === currentUser.username) {
+    if (currentUser && username === currentUser.username) {
       closeModal('comments-modal');
       closeSingleVideo();
       switchTab('account');
@@ -605,7 +655,7 @@
     document.getElementById('other-username').innerText = user.username;
     document.getElementById('other-followers').innerText = user.followers_count;
     document.getElementById('other-avatar').src = user.avatar || defaultAva;
-    
+
     const subBtn = document.getElementById('other-sub-btn');
     subBtn.innerText = user.is_subscribed ? 'Вы подписаны' : 'Подписаться';
     subBtn.style.background = user.is_subscribed ? '#2c2c38' : '#fe2c55';
@@ -633,7 +683,6 @@
     if (currentViewedProfile) toggleSub(currentViewedProfile);
   }
 
-  /* 6. ОТКРЫТИЕ ВИДЕО ИЗ ПРОФИЛЯ + МЕНЮ ТРИ ПОЛОСКИ */
   function openSingleVideo(vidId) {
     const v = allVideosMap[vidId];
     if (!v) return;
@@ -671,10 +720,7 @@
       body: JSON.stringify({ title: newTitle.trim() })
     });
     if (res.ok) {
-      v.title = newTitle.trim();
-      document.querySelectorAll(`.title-vid-${managedVidId}`).forEach(el => el.innerText = v.title);
       closeModal('manage-video-modal');
-      refreshMyAccount();
     }
   }
 
@@ -682,12 +728,8 @@
     if (!confirm('Удалить это видео навсегда из профиля и ленты?')) return;
     const res = await fetch(`/api/video/${managedVidId}/delete`, { method: 'POST' });
     if (res.ok) {
-      delete allVideosMap[managedVidId];
-      // Удаляем карточки этого видео из ленты, если они там есть
-      document.querySelectorAll(`.video-card[data-vid-id="${managedVidId}"]`).forEach(el => el.remove());
       closeModal('manage-video-modal');
       closeSingleVideo();
-      refreshMyAccount();
     }
   }
 
@@ -710,7 +752,7 @@
     const fileInput = document.getElementById('video-file');
     const title = document.getElementById('video-title').value;
     if (!fileInput.files[0]) return alert('Выбери MP4 файл!');
-    
+
     const btn = document.getElementById('upload-btn');
     btn.innerText = 'Загрузка...';
     btn.disabled = true;
@@ -730,11 +772,8 @@
     fileInput.value = '';
     document.getElementById('video-title').value = '';
     closeModal('upload-modal');
-    await refreshMyAccount();
-    await loadFeed(true);
   }
 
-  /* 2 & 4. КОММЕНТАРИИ С АВАТАРКАМИ И ПЕРЕХОДОМ В ПРОФИЛЬ */
   async function openComments(vidId) {
     activeCommentVidId = vidId;
     await syncVideoComments(vidId);
@@ -757,7 +796,7 @@
   function renderComments() {
     const vid = allVideosMap[activeCommentVidId];
     if (!vid) return;
-    const isAuthor = vid.author === currentUser.username;
+    const isAuthor = currentUser && vid.author === currentUser.username;
     const list = document.getElementById('comments-list');
 
     if (vid.comments.length === 0) {
@@ -795,20 +834,14 @@
       body: JSON.stringify({ text })
     });
     input.value = '';
-    await syncVideoComments(activeCommentVidId);
-    renderComments();
   }
 
   async function pinComment(cid) {
     await fetch(`/api/video/${activeCommentVidId}/comment/${cid}/pin`, { method: 'POST' });
-    await syncVideoComments(activeCommentVidId);
-    renderComments();
   }
 
   async function delComment(cid) {
     await fetch(`/api/video/${activeCommentVidId}/comment/${cid}/delete`, { method: 'POST' });
-    await syncVideoComments(activeCommentVidId);
-    renderComments();
   }
 
   initApp();
