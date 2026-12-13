@@ -4,3 +4,4 @@ gevent
 gunicorn
 werkzeug
 packaging
+psycopg2-binary
