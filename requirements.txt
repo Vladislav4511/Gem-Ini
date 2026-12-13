@@ -3,3 +3,4 @@ flask-socketio
 gevent
 gunicorn
 werkzeug
+packaging
