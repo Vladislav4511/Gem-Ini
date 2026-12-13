@@ -2,7 +2,6 @@ import os
 import json
 import uuid
 from flask import Flask, render_template, request, jsonify, send_from_directory, session
-from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
 app.secret_key = 'gem_ini_super_secret_key_2026'
@@ -20,6 +19,27 @@ def load_data():
 def save_data(data):
     with open(DATA_FILE, 'w', encoding='utf-8') as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
+
+def format_video(v, data, current_user):
+    author_data = data['users'].get(v['author'], {})
+    comments_formatted = []
+    for c in v['comments']:
+        c_user = data['users'].get(c['author'], {})
+        comments_formatted.append({
+            **c,
+            "author_avatar": c_user.get('avatar', '')
+        })
+    comments_formatted.sort(key=lambda c: not c.get('pinned', False))
+    
+    return {
+        **v,
+        "comments": comments_formatted,
+        "author_avatar": author_data.get('avatar', ''),
+        "author_followers": len(author_data.get('followers', [])),
+        "is_subscribed": current_user in author_data.get('followers', []) if current_user else False,
+        "is_liked": current_user in v['likes'] if current_user else False,
+        "likes_count": len(v['likes'])
+    }
 
 @app.route('/')
 def index():
@@ -66,11 +86,6 @@ def login():
     session['user'] = username
     return jsonify({"ok": True, "username": username})
 
-@app.route('/api/logout', methods=['POST'])
-def logout():
-    session.pop('user', None)
-    return jsonify({"ok": True})
-
 @app.route('/api/me')
 def get_me():
     username = session.get('user')
@@ -82,14 +97,31 @@ def get_me():
         return jsonify({"logged_in": False})
     
     user = data['users'][username]
-    my_videos = [v for v in data['videos'] if v['author'] == username]
+    my_videos = [format_video(v, data, username) for v in reversed(data['videos']) if v['author'] == username]
     return jsonify({
         "logged_in": True,
         "username": username,
         "avatar": user['avatar'],
         "followers_count": len(user['followers']),
-        "following": user['following'],
-        "videos": list(reversed(my_videos))
+        "videos": my_videos
+    })
+
+# --- ПРОФИЛЬ ДРУГОГО ПОЛЬЗОВАТЕЛЯ ---
+@app.route('/api/user/<target>')
+def get_user_profile(target):
+    current_user = session.get('user')
+    data = load_data()
+    if target not in data['users']:
+        return jsonify({"error": "Пользователь не найден"}), 404
+    
+    user = data['users'][target]
+    user_videos = [format_video(v, data, current_user) for v in reversed(data['videos']) if v['author'] == target]
+    return jsonify({
+        "username": target,
+        "avatar": user['avatar'],
+        "followers_count": len(user['followers']),
+        "is_subscribed": current_user in user['followers'] if current_user else False,
+        "videos": user_videos
     })
 
 # --- АВАТАРКА И ПОДПИСКИ ---
@@ -130,7 +162,8 @@ def subscribe():
     
     if username in target_user['followers']:
         target_user['followers'].remove(username)
-        me_user['following'].remove(target)
+        if target in me_user['following']:
+            me_user['following'].remove(target)
         subscribed = False
     else:
         target_user['followers'].append(username)
@@ -149,20 +182,7 @@ def subscribe():
 def get_videos():
     username = session.get('user')
     data = load_data()
-    result = []
-    for v in reversed(data['videos']):
-        author_data = data['users'].get(v['author'], {})
-        # Сортируем комменты: закрепленный всегда первый
-        comments = sorted(v['comments'], key=lambda c: not c.get('pinned', False))
-        result.append({
-            **v,
-            "comments": comments,
-            "author_avatar": author_data.get('avatar', ''),
-            "author_followers": len(author_data.get('followers', [])),
-            "is_subscribed": username in author_data.get('followers', []) if username else False,
-            "is_liked": username in v['likes'] if username else False,
-            "likes_count": len(v['likes'])
-        })
+    result = [format_video(v, data, username) for v in reversed(data['videos'])]
     return jsonify(result)
 
 @app.route('/api/upload_video', methods=['POST'])
@@ -225,7 +245,7 @@ def rename_video(vid_id):
         if v['id'] == vid_id and v['author'] == username:
             v['title'] = new_title
             save_data(data)
-            return jsonify({"ok": True})
+            return jsonify({"ok": True, "title": new_title})
     return jsonify({"error": "Нет доступа"}), 403
 
 @app.route('/api/video/<vid_id>/delete', methods=['POST'])
@@ -236,7 +256,10 @@ def delete_video(vid_id):
         if v['id'] == vid_id and v['author'] == username:
             filepath = v['url'].lstrip('/')
             if os.path.exists(filepath):
-                os.remove(filepath)
+                try:
+                    os.remove(filepath)
+                except Exception:
+                    pass
             data['videos'].pop(i)
             save_data(data)
             return jsonify({"ok": True})
