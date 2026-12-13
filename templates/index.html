@@ -64,9 +64,14 @@
 
     /* ЛЕНТА — СТРОГО ПО ОДНОМУ ВИДЕО */
     #feed-container {
-      width: 100%; height: 100%; overflow-y: scroll;
-      scroll-snap-type: y mandatory; overscroll-behavior-y: contain;
+      width: 100%; height: 100%;
+      overflow-y: scroll;
+      -webkit-overflow-scrolling: touch;
+      scroll-snap-type: y mandatory;
+      scroll-snap-stop: always;
+      overscroll-behavior-y: contain;
       scrollbar-width: none;
+      touch-action: pan-y;
     }
     #feed-container::-webkit-scrollbar { display: none; }
     .empty-feed {
@@ -75,8 +80,12 @@
     }
 
     .video-card {
-      width: 100%; height: 100%; scroll-snap-align: start; scroll-snap-stop: always;
-      position: relative; background: #000; display: flex; align-items: center; justify-content: center;
+      width: 100%; height: 100%;
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
+      position: relative; background: #000;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
     }
     #feed-container .video-card { height: calc(100dvh - 60px); }
     .video-card video { width: 100%; height: 100%; object-fit: cover; }
@@ -529,48 +538,20 @@
 
   /* --- СВАЙП ПО ОДНОМУ ВИДЕО --- */
   const feedContainer = document.getElementById('feed-container');
-  let touchStartY = 0;
-  let isSwiping = false;
 
-  feedContainer.addEventListener('touchstart', (e) => {
-    touchStartY = e.touches[0].clientY;
-    isSwiping = true;
+  let snapTimer = null;
+  feedContainer.addEventListener('scroll', () => {
+    clearTimeout(snapTimer);
+    snapTimer = setTimeout(() => {
+      const cardHeight = feedContainer.clientHeight;
+      if (!cardHeight) return;
+      const targetIndex = Math.round(feedContainer.scrollTop / cardHeight);
+      const targetTop = targetIndex * cardHeight;
+      if (Math.abs(feedContainer.scrollTop - targetTop) > 2) {
+        feedContainer.scrollTo({ top: targetTop, behavior: 'smooth' });
+      }
+    }, 90);
   }, { passive: true });
-
-  feedContainer.addEventListener('touchend', (e) => {
-    if (!isSwiping) return;
-    isSwiping = false;
-    const diffY = touchStartY - e.changedTouches[0].clientY;
-    const cardHeight = feedContainer.clientHeight;
-    if (!cardHeight) return;
-
-    const currentIndex = Math.round(feedContainer.scrollTop / cardHeight);
-    if (diffY > 45) {
-      feedContainer.scrollTo({ top: (currentIndex + 1) * cardHeight, behavior: 'smooth' });
-    } else if (diffY < -45) {
-      feedContainer.scrollTo({ top: Math.max(0, currentIndex - 1) * cardHeight, behavior: 'smooth' });
-    } else {
-      feedContainer.scrollTo({ top: currentIndex * cardHeight, behavior: 'smooth' });
-    }
-  }, { passive: true });
-
-  let wheelLock = false;
-  feedContainer.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    if (wheelLock) return;
-    const cardHeight = feedContainer.clientHeight;
-    if (!cardHeight) return;
-    const currentIndex = Math.round(feedContainer.scrollTop / cardHeight);
-    if (e.deltaY > 15) {
-      wheelLock = true;
-      feedContainer.scrollTo({ top: (currentIndex + 1) * cardHeight, behavior: 'smooth' });
-      setTimeout(() => { wheelLock = false; }, 420);
-    } else if (e.deltaY < -15) {
-      wheelLock = true;
-      feedContainer.scrollTo({ top: Math.max(0, currentIndex - 1) * cardHeight, behavior: 'smooth' });
-      setTimeout(() => { wheelLock = false; }, 420);
-    }
-  }, { passive: false });
 
   /* --- ЛЕНТА --- */
   async function buildCardHTML(v, isSingleMode = false) {
